@@ -65,6 +65,20 @@ function shuffle(list) {
   return list;
 }
 
+// Each position points to the original option, never to a previous shuffle.
+function optionOrder(q, previous) {
+  const order = shuffle([...q.options.keys()]);
+  const last = previous ? previous.findIndex(i => letter(i) === q.answer) : -1;
+  if (last >= 0 && order[last] === previous[last]) {
+    // On a retry, remembering the last correct letter must not be enough.
+    const other = (last + 1 + Math.floor(Math.random() * (order.length - 1))) % order.length;
+    [order[last], order[other]] = [order[other], order[last]];
+  } else if (order.every((index, i) => index === i)) {
+    order.push(order.shift());
+  }
+  return order;
+}
+
 function mount(root, bank) {
   const all = bank.questions;
   const byId = new Map(all.map(q => [q.id, q]));
@@ -89,6 +103,16 @@ function mount(root, bank) {
   const stars = new Set(saved?.stars?.filter(id => byId.has(id)));
   let session = saved?.session;
   if (!session?.ids.every(id => byId.has(id))) session = null;
+  // Picks are display positions. Older saves without orders use the original bank order.
+  const orders = saved?.orders ?? {};
+  function practiceCard(id) {
+    const q = byId.get(id), order = orders[id];
+    if (!order) return q;
+    const options = order.map(i => q.options[i]);
+    const answer = letter(order.findIndex(i => letter(i) === q.answer));
+    return {...q, options, answer};
+  }
+  let cards = session?.ids.map(practiceCard);
   const record = q => stats.get(q.id);
   const weak = q => record(q)?.streak === 0;
   const due = q => record(q)?.due <= Date.now();
@@ -107,7 +131,7 @@ function mount(root, bank) {
   function save() {
     if (!persistent) return;
     try {
-      localStorage.setItem(key, JSON.stringify({stats: [...stats], stars: [...stars], session}));
+      localStorage.setItem(key, JSON.stringify({stats: [...stats], stars: [...stars], session, orders}));
     } catch {
       persistent = false;
       root.querySelector('.storage-note')?.removeAttribute('hidden');
@@ -145,7 +169,7 @@ function mount(root, bank) {
   let tab = 'home', view = 'browse';
   let filters = {}, page = 0, matches = [], scroll = 0;
   let revealed = false, hint = false;
-  const current = () => byId.get(session.ids[session.index]);
+  const current = () => cards[session.index];
   const quiz = () => !session.graded && ['round', 'exam', 'quiz'].includes(session.mode);
   const done = () => count(session.picks, answered);
   const complete = () => !quiz() && session.picks.every(answered);
@@ -177,7 +201,7 @@ function mount(root, bank) {
     const dueCount = count(byType[2], due);
     return `${resume()}<div class="overview">
       <section class="hero">${drawing}
-        <div class="kicker row">${icon('bolt', 17)}分轮测验 · 错题优先</div>
+        <div class="kicker row">${icon('bolt', 17)}错题优先 · 选项随机</div>
         <h1>${roundSize} 题一轮</h1><p>答完统一看答案，错题和不会的题带入下一轮</p>
         <div class="row actions"><button data-start="round">混合练${icon('arrow', 17)}</button>
         <button data-start="round" data-i="0">只练单选</button>
@@ -258,7 +282,7 @@ function mount(root, bank) {
     return `<div class="row grid-title"><h2>答题卡</h2><span>已答 ${done()} / ${session.ids.length}</span><button aria-label="关闭答题卡" data-act="dismiss">${icon('cross')}</button></div>
       <div class="legend row">${quiz() ? '<span class="chosen">已选</span><span class="unsure">不会</span>' : '<span class="good">正确</span><span class="bad">待重练</span>'}<span>未答</span></div>
       <div class="numbers">${session.picks.map((pick, i) => {
-        const state = !answered(pick) ? '' : quiz() ? (pick === unknown ? 'unsure' : 'chosen') : correct(byId.get(session.ids[i]), pick) ? 'good' : 'bad';
+        const state = !answered(pick) ? '' : quiz() ? (pick === unknown ? 'unsure' : 'chosen') : correct(cards[i], pick) ? 'good' : 'bad';
         return `<button class="${state}" data-go="${i}" aria-label="第 ${i + 1} 题，${({good: '正确', bad: '待重练', chosen: '已选', unsure: '不会'})[state] || '未答'}" ${session.index === i ? 'aria-current="step"' : ''}>${i + 1}</button>`;
       }).join('')}</div>`;
   }
@@ -309,7 +333,7 @@ function mount(root, bank) {
       </div><aside class="panel">${grid()}</aside></div>`;
   }
   function missed() {
-    return session.ids.filter((id, i) => !correct(byId.get(id), session.picks[i]));
+    return session.ids.filter((id, i) => !correct(cards[i], session.picks[i]));
   }
   function roundResults(wrong) {
     const {ids, picks, round} = session;
@@ -322,7 +346,7 @@ function mount(root, bank) {
         <div class="row actions">${nextButton}<button data-go="0">逐题回顾</button></div>
       </div>
       ${ids.map((id, i) => {
-        const q = byId.get(id), pick = picks[i], ok = correct(q, pick);
+        const q = cards[i], pick = picks[i], ok = correct(q, pick);
         const choice = ok || pick === unknown ? '' : q.type === types[0] ? `${letter(pick)}. ${q.options[pick]}` : q.options[pick];
         return `<article class="panel review-item ${ok ? 'good' : pick === unknown ? 'unsure' : 'bad'}">
           <div class="row">${metadata(q)}${favorite(q)}</div>
@@ -379,7 +403,11 @@ function mount(root, bank) {
     render();
   }
   function beginSession(mode, list, scope, round) {
+    for (const q of list) {
+      if (q.type === types[0]) orders[q.id] = optionOrder(q, orders[q.id]);
+    }
     session = {mode, scope, round, ids: list.map(q => q.id), index: 0, picks: Array(list.length).fill(null)};
+    cards = session.ids.map(practiceCard);
     save();
     enter('study');
   }
@@ -430,7 +458,7 @@ function mount(root, bank) {
     if (!session.picks.every(answered)) return;
     if (quiz()) {
       session.graded = true;
-      session.picks.forEach((pick, i) => score(byId.get(session.ids[i]), pick));
+      session.picks.forEach((pick, i) => score(cards[i], pick));
       save();
     }
     enter('results');
