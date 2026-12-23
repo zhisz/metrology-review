@@ -19,6 +19,8 @@ const paths = {
   eye: 'M2 12q10-16 20 0-10 16-20 0zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   grid: 'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0zM12 7v5l3 2',
+  sun: 'M12 3v2m0 14v2M3 12h2m14 0h2m-3.4-6.6-1.4 1.4m-8.4 8.4-1.4 1.4m0-11.2 1.4 1.4m8.4 8.4 1.4 1.4M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0z',
+  moon: 'M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5z',
 };
 function icon(name, size = 19) {
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
@@ -106,6 +108,34 @@ function mount(root, bank) {
   const objectives = objectiveTypes.flatMap(type => all.filter(q => q.type === type));
   const pool = scope => scope === undefined ? objectives : byType[scope] || [];
   const key = bank.storageKey || (bank.title === '互换性与测量技术' ? 'measurement-review:v1' : `${bank.title}:review:v1`);
+  const appearanceKey = `${key}:appearance`;
+  let appearance = (() => {
+    try {
+      const value = localStorage.getItem(appearanceKey);
+      return ['system', 'light', 'dark'].includes(value) ? value : 'system';
+    } catch {
+      return 'system';
+    }
+  })();
+  const appearanceLabel = () => ({system: '自动', light: '浅色', dark: '深色'}[appearance]);
+  function applyAppearance() {
+    if (appearance === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.dataset.theme = appearance;
+    const dark = appearance === 'dark' ||
+      (appearance === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c1c1e' : '#f5f5f7');
+  }
+  function appearanceButton() {
+    const next = appearance === 'system' ? '深色' : appearance === 'light' ? '深色' : '跟随系统';
+    return `<button class="appearance-toggle" data-act="theme" aria-label="切换外观，当前${appearanceLabel()}" title="切换外观（当前${appearanceLabel()}，下次为${next}）">
+      ${icon(appearance === 'dark' ? 'moon' : 'sun', 17)}<span>${appearanceLabel()}</span></button>`;
+  }
+  function toggleAppearance() {
+    appearance = {system: 'light', light: 'dark', dark: 'system'}[appearance];
+    try { localStorage.setItem(appearanceKey, appearance); } catch {}
+    applyAppearance();
+    render(false);
+  }
 
   let persistent = true;
   let saved;
@@ -203,11 +233,11 @@ function mount(root, bank) {
   };
   function header() {
     return `<header class="bar"><div class="wrap row">
-      <button class="brand" data-tab="home"><span>${icon('gauge', 25)}</span>${text(bank.title)}</button>
+      <button class="brand" data-tab="home"><span class="brand-mark">${icon('gauge', 25)}</span><span class="brand-name">${text(bank.title)}</span></button>
       <nav aria-label="主要导航">${Object.entries(tabs).map(([id, name]) => {
         const n = id === 'wrong' ? count(all, weak) : id === 'star' ? stars.size : 0;
         return `<button data-tab="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(id)}${name}${n ? `<small>${n}</small>` : ''}</button>`;
-      }).join('')}</nav></div></header>`;
+      }).join('')}</nav><div class="nav-tools">${appearanceButton()}</div></div></header>`;
   }
   function resume() {
     if (!session) return '';
@@ -231,7 +261,7 @@ function mount(root, bank) {
         }).join('')}</div>
       </section>
       <section class="panel stats"><div class="row"><h2>复习进度</h2><small class="row">${icon('device', 16)}${persistent ? '仅存本机' : '临时模式'}</small></div>
-        <div class="stat-body row"><div class="dial"><svg viewBox="0 0 120 120" fill="none" aria-hidden="true"><circle cx="60" cy="60" r="56" stroke="#b4c6e0" stroke-width="4" stroke-dasharray="1 4.86"/><circle cx="60" cy="60" r="47" stroke="#e9eff8" stroke-width="9"/><circle cx="60" cy="60" r="47" stroke="currentColor" stroke-width="9" pathLength="100" stroke-dasharray="${ratio} 100" transform="rotate(-90 60 60)"/></svg>
+        <div class="stat-body row"><div class="dial"><svg viewBox="0 0 120 120" fill="none" aria-hidden="true"><circle cx="60" cy="60" r="56" stroke="var(--separator-strong)" stroke-width="4" stroke-dasharray="1 4.86"/><circle cx="60" cy="60" r="47" stroke="var(--surface-tertiary)" stroke-width="9"/><circle cx="60" cy="60" r="47" stroke="currentColor" stroke-width="9" pathLength="100" stroke-dasharray="${ratio} 100" transform="rotate(-90 60 60)"/></svg>
           <div><b>${percent(ratio)}<span>%</span></b><small>覆盖率</small></div></div>
         <dl><div><dt>已练</dt><dd>${stats.size} <small>/ ${all.length}</small></dd></div>
         <div title="包含重复练习和简答自评"><dt>正确率</dt><dd>${tries ? `${percent(hits * 100 / tries)}%` : '—'}</dd></div>
@@ -301,7 +331,7 @@ function mount(root, bank) {
 
   function studyHeader() {
     return `<header class="bar study-head"><div class="wrap row"><button data-act="back" class="quiet">${icon('left')}返回</button>
-      <b>${text(sessionName())}</b>${view === 'study' ? `<button class="grid-toggle quiet" data-act="grid">${icon('grid', 17)}答题卡</button>` : ''}</div></header>`;
+      <b>${text(sessionName())}</b><div class="study-tools row">${view === 'study' ? `<button class="grid-toggle quiet" data-act="grid">${icon('grid', 17)}答题卡</button>` : ''}${appearanceButton()}</div></div></header>`;
   }
   function grid() {
     return `<div class="row grid-title"><h2>答题卡</h2><span>已答 ${done()} / ${session.ids.length}</span><button aria-label="关闭答题卡" data-act="dismiss">${icon('cross')}</button></div>
@@ -401,6 +431,7 @@ function mount(root, bank) {
   }
 
   function render(top = true) {
+    applyAppearance();
     const browsing = view === 'browse';
     const content = browsing ? tab === 'home' ? dashboard() : library() : view === 'study' ? question() : results();
     root.innerHTML = `${browsing ? header() : studyHeader()}<main class="wrap ${browsing ? 'desk' : 'practice'}"><p class="storage-note" ${persistent ? 'hidden' : ''}>浏览器存储不可用，刷新后本次进度将丢失。</p>${content}</main>`;
@@ -595,6 +626,7 @@ function mount(root, bank) {
     else if (data.option !== undefined) choose(Number(data.option));
     else switch (data.act) {
       case 'exam': examDialog(); break;
+      case 'theme': toggleAppearance(); break;
       case 'next-round': startRound(session.scope); break;
       case 'reset': filters = {}; page = 0; render(); break;
       case 'resume': enter(complete() ? 'results' : 'study'); break;

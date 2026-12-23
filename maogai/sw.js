@@ -1,6 +1,6 @@
 const prefix = 'maogai-review-shell-';
-const version = prefix + '3';
-const files = ['./', './index.html', '../gauge.svg', '../app.js?v=6', '../app.css?v=6', './bank.json'];
+const version = prefix + '6';
+const files = ['./', './index.html', '../gauge.svg', '../app.js?v=9', '../app.css?v=9', './bank.json'];
 const urls = new Set(files.map(file => new URL(file, self.registration.scope).href));
 
 self.addEventListener('install', event => {
