@@ -4,7 +4,6 @@ const paths = {
   book: 'M12 6v15C10 18 6 18 2 18V3c5 0 8 1 10 3 2-2 5-3 10-3v15c-4 0-8 0-10 3',
   wrong: 'M6 4h13v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm-4 5h4m-4 6h4m4-5 4 4m0-4-4 4',
   star: 'm12 2 3.1 6.4 7 .9-5.1 5 1.3 7-6.3-3.4-6.3 3.4 1.3-7-5.1-5 7-.9z',
-  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
   bolt: 'M14 2 4 14h7l-1 8 10-12h-7z',
   quiz: 'M5 5h4m6 0h4v16H5V5m4-2h6v4H9zM9 12h6m-6 4h4',
   arrow: 'M4 12h16m-7-7 7 7-7 7',
@@ -63,7 +62,7 @@ function shuffle(list) {
   return list;
 }
 
-export function mount(root, bank, lock) {
+function mount(root, bank) {
   const all = bank.questions;
   const byId = new Map(all.map(q => [q.id, q]));
   const topics = new Map();
@@ -75,7 +74,6 @@ export function mount(root, bank, lock) {
   const byType = types.map(type => all.filter(q => q.type === type));
   const objectiveCount = all.length - byType[2].length;
 
-  // Keep the unlocked bank in memory only. Sessions contain IDs and numeric picks, not content.
   let persistent = true;
   let saved;
   try {
@@ -136,14 +134,13 @@ export function mount(root, bank, lock) {
     return {sprint: '智能冲刺', quiz: '随机测验', type: short(q) ? '简答背记' : q.type,
       topics: q.topic, book: '题库练习', wrong: '错题重练', star: '收藏练习', retry: '错题重练'}[session.mode];
   };
-  const lockButton = `<button class="lock quiet" data-act="lock" aria-label="锁定页面">${icon('lock', 17)}<span>锁定</span></button>`;
   function header() {
     return `<header class="bar"><div class="wrap row">
       <button class="brand" data-tab="home"><span>${icon('gauge', 25)}</span>${text(bank.title)}</button>
       <nav aria-label="主要导航">${Object.entries(tabs).map(([id, name]) => {
         const n = id === 'wrong' ? count(all, weak) : id === 'star' ? stars.size : 0;
         return `<button data-tab="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(id)}${name}${n ? `<small>${n}</small>` : ''}</button>`;
-      }).join('')}</nav>${lockButton}</div></header>`;
+      }).join('')}</nav></div></header>`;
   }
   function resume() {
     if (!session) return '';
@@ -224,7 +221,7 @@ export function mount(root, bank, lock) {
 
   function studyHeader() {
     return `<header class="bar study-head"><div class="wrap row"><button data-act="back" class="quiet">${icon('left')}返回</button>
-      <b>${text(sessionName())}</b>${view === 'study' ? `<button class="grid-toggle quiet" data-act="grid">${icon('grid', 17)}答题卡</button>` : ''}${lockButton}</div></header>`;
+      <b>${text(sessionName())}</b>${view === 'study' ? `<button class="grid-toggle quiet" data-act="grid">${icon('grid', 17)}答题卡</button>` : ''}</div></header>`;
   }
   function grid() {
     return `<div class="row grid-title"><h2>答题卡</h2><span>已答 ${done()} / ${session.ids.length}</span><button aria-label="关闭答题卡" data-act="dismiss">${icon('cross')}</button></div>
@@ -297,7 +294,7 @@ export function mount(root, bank, lock) {
   function render(top = true) {
     const browsing = view === 'browse';
     const content = browsing ? tab === 'home' ? dashboard() : library() : view === 'study' ? question() : results();
-    root.innerHTML = `${browsing ? header() : studyHeader()}<main class="wrap ${browsing ? 'desk' : 'practice'}"><p class="storage-note" ${persistent ? 'hidden' : ''}>浏览器存储不可用，刷新或锁定后本次进度将丢失。</p>${content}</main>`;
+    root.innerHTML = `${browsing ? header() : studyHeader()}<main class="wrap ${browsing ? 'desk' : 'practice'}"><p class="storage-note" ${persistent ? 'hidden' : ''}>浏览器存储不可用，刷新后本次进度将丢失。</p>${content}</main>`;
     if (top) {
       window.scrollTo(0, 0);
       root.querySelector('h1')?.focus({preventScroll: true});
@@ -424,7 +421,6 @@ export function mount(root, bank, lock) {
     else if (data.go !== undefined) jump(Number(data.go));
     else if (data.option !== undefined) choose(Number(data.option));
     else switch (data.act) {
-      case 'lock': lock(); break;
       case 'reset': filters = {}; page = 0; render(); break;
       case 'resume': enter(complete() ? 'results' : 'study'); break;
       case 'back': history.back(); break;
@@ -477,3 +473,22 @@ export function mount(root, bank, lock) {
   if (history.state?.practice) history.replaceState(null, '');
   render();
 }
+
+async function start() {
+  const root = document.getElementById('app');
+  let bank;
+  try {
+    const response = await fetch('./bank.json');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    bank = await response.json();
+  } catch {
+    root.querySelector('[role="status"]').textContent = '题库加载失败，请检查网络后刷新页面。';
+    return;
+  }
+  mount(root, bank);
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => console.warn('离线缓存不可用。'));
+}
+start();

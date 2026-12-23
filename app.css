@@ -1,3 +1,8 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f7fa; color: #112943; font-family: system-ui, 'Microsoft YaHei', sans-serif; }
+button, input, select, textarea { font: inherit; }
+[hidden] { display: none !important; }
+
 #app {
   --ink: #112943;
   --blue: #245ae8;
@@ -55,7 +60,6 @@
 #app nav button { padding: 10px 17px; color: var(--sub); font-size: 15px; }
 #app nav button[aria-current] { color: var(--blue); background: var(--tint); }
 #app nav small { font-size: 12px; color: inherit; }
-#app .lock { min-width: 38px; }
 
 /* Dashboard */
 #app .resume { width: 100%; margin-bottom: 20px; padding: 15px 21px; text-align: left; justify-content: start; }
@@ -148,7 +152,7 @@
 #app .pages { justify-content: center; gap: 18px; padding: 8px 0; }
 
 /* Active session */
-#app .study-head .wrap { min-height: 65px; }
+#app .study-head .wrap { min-height: 65px; display: grid; grid-template-columns: 1fr auto 1fr; justify-items: start; }
 #app .study-head b { font-size: 17px; text-align: center; }
 #app .grid-toggle { display: none; }
 #app .study-head button { flex-shrink: 0; }
@@ -244,9 +248,7 @@
   #app .study-layout { display: block; }
   #app aside { display: none; }
   #app .grid-toggle { display: flex; margin-left: auto; }
-  #app .study-head .lock { margin-left: 4px; border-left: 1px solid var(--line); padding-left: 10px; border-radius: 0; }
-  #app .study-head .lock span, #app .shortcuts { display: none; }
-  #app .study-head b { margin-left: auto; }
+  #app .shortcuts { display: none; }
   #app .overview { grid-template-columns: 1fr; }
   #app .stats { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 25px; padding: 13px 22px; }
   #app .stats > .row:first-child { flex-direction: column; align-items: start; gap: 3px; }
