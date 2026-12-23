@@ -1,6 +1,6 @@
 const prefix = 'metrology-review-shell-';
-const version = prefix + '2';
-const files = ['./', './index.html', './gauge.svg', './app.js?v=2', './app.css?v=2', './bank.json'];
+const version = prefix + '3';
+const files = ['./', './index.html', './gauge.svg', './app.js?v=3', './app.css?v=3', './bank.json'];
 const urls = new Set(files.map(file => new URL(file, self.registration.scope).href));
 
 self.addEventListener('install', event => {
@@ -15,8 +15,8 @@ self.addEventListener('activate', event => {
     const previous = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== version);
     await Promise.all(previous.map(key => caches.delete(key)));
     await self.clients.claim();
-    // The original offline shell did not listen for updates. Replace its open pages once.
-    if (previous.includes(prefix + '1')) {
+    // Replace cached pages once so an existing tab sees the new practice modes.
+    if (previous.length) {
       const windows = await self.clients.matchAll({type: 'window'});
       // Navigation needs this worker's fetch handler, which waits for activation to finish.
       for (const client of windows) {

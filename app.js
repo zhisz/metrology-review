@@ -51,6 +51,9 @@ const letter = i => 'ABCD'[i];
 const standard = q => q.type === types[0] ? `${q.answer}. ${q.options['ABCD'.indexOf(q.answer)]}` : q.answer;
 const correct = (q, pick) => short(q) ? pick === 1 : q.answer === (q.type === types[0] ? letter(pick) : q.options[pick]);
 const answered = pick => pick !== null;
+const unknown = -1;
+const roundSize = 10;
+const scopeLabel = scope => ['单选', '判断'][scope] ?? '混合';
 const count = (list, test) => list.reduce((n, item) => n + Number(test(item)), 0);
 const progress = (n, total) => `<progress aria-label="完成进度" value="${n}" max="${total || 1}"></progress>`;
 
@@ -72,7 +75,8 @@ function mount(root, bank) {
   }
   const groups = [...topics];
   const byType = types.map(type => all.filter(q => q.type === type));
-  const objectiveCount = all.length - byType[2].length;
+  const objectives = byType[0].concat(byType[1]);
+  const pool = scope => scope === undefined ? objectives : byType[scope];
 
   let persistent = true;
   let saved;
@@ -89,6 +93,17 @@ function mount(root, bank) {
   const weak = q => record(q)?.streak === 0;
   const due = q => record(q)?.due <= Date.now();
   const studied = q => stats.has(q.id);
+  const unsureCount = q => record(q)?.unsure ?? 0;
+  // Existing records already include every scored attempt, including past mistakes.
+  function mistakes(q) {
+    const item = record(q);
+    return item ? item.tries - item.hits - unsureCount(q) : 0;
+  }
+  function historyBadges(q) {
+    const errors = mistakes(q), unsure = unsureCount(q);
+    return (errors ? `<span class="error-count">累计错 ${errors} 次</span>` : '') +
+      (unsure ? `<span class="unsure-count">不会 ${unsure} 次</span>` : '');
+  }
   function save() {
     if (!persistent) return;
     try {
@@ -106,6 +121,7 @@ function mount(root, bank) {
       item.streak++;
       if (short(q)) item.due = Date.now() + day * intervals[Math.min(item.streak, intervals.length) - 1];
     } else {
+      if (pick === unknown) item.unsure = unsureCount(q) + 1;
       item.streak = 0;
       delete item.due;
     }
@@ -116,22 +132,28 @@ function mount(root, bank) {
     if (!studied(q)) return 1;
     return short(q) ? 3 : 2;
   }
-  function sprint() {
-    const pool = shuffle(all.slice());
-    pool.sort((a, b) => priority(a) - priority(b) || (record(a)?.streak ?? 0) - (record(b)?.streak ?? 0));
-    return pool.slice(0, 10);
+  function practiceOrder(a, b) {
+    return priority(a) - priority(b)
+      || (record(a)?.streak ?? 0) - (record(b)?.streak ?? 0)
+      || mistakes(b) - mistakes(a)
+      || unsureCount(b) - unsureCount(a);
+  }
+  function draw(list, size) {
+    return shuffle(list).sort(practiceOrder).slice(0, size);
   }
 
   let tab = 'home', view = 'browse';
   let filters = {}, page = 0, matches = [], scroll = 0;
   let revealed = false, hint = false;
   const current = () => byId.get(session.ids[session.index]);
-  const quiz = () => session.mode === 'quiz' && !session.graded;
+  const quiz = () => !session.graded && ['round', 'exam', 'quiz'].includes(session.mode);
   const done = () => count(session.picks, answered);
   const complete = () => !quiz() && session.picks.every(answered);
   const sessionName = () => {
     const q = current();
-    return {sprint: '智能冲刺', quiz: '随机测验', type: short(q) ? '简答背记' : q.type,
+    if (session.mode === 'round') return `${scopeLabel(session.scope)} · 第 ${session.round} 轮`;
+    if (session.mode === 'exam') return `${scopeLabel(session.scope)}全题测验`;
+    return {sprint: '智能冲刺', quiz: '20 题测验', type: short(q) ? '简答背记' : q.type,
       topics: q.topic, book: '题库练习', wrong: '错题重练', star: '收藏练习', retry: '错题重练'}[session.mode];
   };
   function header() {
@@ -155,10 +177,11 @@ function mount(root, bank) {
     const dueCount = count(byType[2], due);
     return `${resume()}<div class="overview">
       <section class="hero">${drawing}
-        <div class="kicker row">${icon('bolt', 17)}智能冲刺</div>
-        <h1>${Math.min(10, all.length)} 题速练</h1><p>优先练错题和到期卡片，再练新题</p>
-        <div class="row actions"><button data-start="sprint" ${all.length ? '' : 'disabled'}>开始冲刺${icon('arrow')}</button>
-        <button data-start="quiz" ${objectiveCount ? '' : 'disabled'} title="随机抽取客观题，交卷后查看答案">${icon('quiz', 17)}${Math.min(20, objectiveCount)} 题测验</button></div>
+        <div class="kicker row">${icon('bolt', 17)}分轮测验 · 错题优先</div>
+        <h1>${roundSize} 题一轮</h1><p>答完统一看答案，错题和不会的题带入下一轮</p>
+        <div class="row actions"><button data-start="round">混合练${icon('arrow', 17)}</button>
+        <button data-start="round" data-i="0">只练单选</button>
+        <button data-start="round" data-i="1">只练判断</button></div>
       </section>
       <section class="panel stats"><div class="row"><h2>复习进度</h2><small class="row">${icon('device', 16)}${persistent ? '仅存本机' : '临时模式'}</small></div>
         <div class="stat-body row"><div class="dial"><svg viewBox="0 0 120 120" fill="none" aria-hidden="true"><circle cx="60" cy="60" r="56" stroke="#b4c6e0" stroke-width="4" stroke-dasharray="1 4.86"/><circle cx="60" cy="60" r="47" stroke="#e9eff8" stroke-width="9"/><circle cx="60" cy="60" r="47" stroke="currentColor" stroke-width="9" pathLength="100" stroke-dasharray="${ratio} 100" transform="rotate(-90 60 60)"/></svg>
@@ -167,6 +190,11 @@ function mount(root, bank) {
         <div title="包含重复练习和简答自评"><dt>正确率</dt><dd>${tries ? `${percent(hits * 100 / tries)}%` : '—'}</dd></div>
         <div><dt>待重练</dt><dd>${count(all, weak)}</dd></div></dl></div>
       </section></div>
+      <div class="panel modes">
+        <button data-start="sprint">${icon('bolt', 21)}<span>10 题速练<small>逐题看答案</small></span></button>
+        <button data-start="quiz">${icon('clock', 21)}<span>20 题测验<small>交卷后评分</small></span></button>
+        <button data-act="exam">${icon('quiz', 21)}<span>全题测验<small>单项或全部 ${objectives.length} 题</small></span></button>
+      </div>
       <div class="section-title row"><h2>题型专项</h2><button class="quiet" data-tab="book">${icon('search', 17)}搜索题库</button></div>
       <div class="type-list">${byType.map((list, index) => `<button class="panel type${index} row" data-start="type" data-i="${index}" ${list.length ? '' : 'disabled'}>
         <span class="tile">${icon(['single', 'judge', 'cards'][index], 25)}</span><span><b>${index === 2 ? '简答背记' : types[index]}</b>
@@ -183,28 +211,31 @@ function mount(root, bank) {
     const active = stars.has(q.id);
     return `<button class="favorite" aria-label="${active ? '取消收藏' : '收藏本题'}" aria-pressed="${active}" data-star="${text(q.id)}">${icon('star', 21)}</button>`;
   }
-  const metadata = q => `<div class="meta row"><strong>${q.type} ${q.n}</strong><span>${text(q.topic)} · ${text(q.point)}</span></div>`;
+  const metadata = q => `<div class="meta row"><strong>${q.type} ${q.n}</strong><span>${text(q.topic)} · ${text(q.point)}</span>${historyBadges(q)}</div>`;
   const tip = q => q.tip ? `<div class="tip">${icon('bulb', 17)}<span><b>记忆提示</b>　${text(q.tip)}</span></div>` : '';
   const answer = q => `<div class="standard"><b>标准答案</b><span>${text(standard(q))}</span></div>${tip(q)}`;
   function select(name, label, values) {
     return `<select aria-label="${label}" name="${name}"><option value="">${label}</option>${values.map((value, i) => `<option value="${i}" ${filters[name] === String(i) ? 'selected' : ''}>${text(value)}</option>`).join('')}</select>`;
   }
   function library() {
-    return `<div class="library-head"><h1>${tabs[tab]}</h1><p>${{book: '展开查看答案不计入练习进度。', wrong: '答错或没记住的题会留在这里，重练答对后移出。', star: '标星的题目集中在这里，方便考前复习。'}[tab]}</p></div>
+    return `<div class="library-head"><h1>${tabs[tab]}</h1><p>${{book: '展开查看答案不计入练习进度。', wrong: '先练当前错题，错得越多越靠前。答对后移出待重练，历史次数保留。', star: '标星的题目集中在这里，方便考前复习。'}[tab]}</p></div>
       <section class="panel filters"><label class="search row">${icon('search', 20)}<input type="search" autocomplete="off" aria-label="搜索题库" placeholder="搜索题干、选项、知识点或答案" value="${text(filters.query || '')}"></label>
       <div class="row selectors">${select('type', '全部题型', types)}${select('topic', '全部专题', groups.map(g => g[0]))}
-      ${tab === 'book' ? select('state', '全部状态', ['未练', '已练', '待重练', '到期复习']) : ''}</div></section><section class="results">${listing()}</section>`;
+      ${tab === 'book' ? select('state', '全部状态', ['未练', '已练', '待重练', '到期复习']) : ''}
+      ${tab === 'wrong' ? select('history', '待重练', ['历史错题（含已订正）']) : ''}</div></section><section class="results">${listing()}</section>`;
   }
   function listing() {
     const query = filters.query?.trim().toLowerCase();
     const stateFilter = [q => !studied(q), studied, weak, due][filters.state];
     matches = all.filter(q => {
-      if (tab === 'wrong' && !weak(q) || tab === 'star' && !stars.has(q.id)) return false;
+      if (tab === 'wrong' && !(filters.history ? mistakes(q) || unsureCount(q) : weak(q))) return false;
+      if (tab === 'star' && !stars.has(q.id)) return false;
       if (filters.type && q.type !== types[filters.type]) return false;
       if (filters.topic && q.topic !== groups[filters.topic][0]) return false;
       if (stateFilter && !stateFilter(q)) return false;
       return !query || [q.stem, q.topic, q.point, q.answer, ...q.options].some(value => value.toLowerCase().includes(query));
     });
+    if (tab === 'wrong') matches.sort(practiceOrder);
     const filtered = Object.values(filters).some(Boolean);
     const pages = Math.ceil(matches.length / pageSize);
     page = Math.min(page, Math.max(0, pages - 1));
@@ -225,10 +256,10 @@ function mount(root, bank) {
   }
   function grid() {
     return `<div class="row grid-title"><h2>答题卡</h2><span>已答 ${done()} / ${session.ids.length}</span><button aria-label="关闭答题卡" data-act="dismiss">${icon('cross')}</button></div>
-      <div class="legend row">${quiz() ? '<span class="chosen">已选</span>' : '<span class="good">正确</span><span class="bad">待重练</span>'}<span>未答</span></div>
+      <div class="legend row">${quiz() ? '<span class="chosen">已选</span><span class="unsure">不会</span>' : '<span class="good">正确</span><span class="bad">待重练</span>'}<span>未答</span></div>
       <div class="numbers">${session.picks.map((pick, i) => {
-        const state = !answered(pick) ? '' : quiz() ? 'chosen' : correct(byId.get(session.ids[i]), pick) ? 'good' : 'bad';
-        return `<button class="${state}" data-go="${i}" aria-label="第 ${i + 1} 题，${({good: '正确', bad: '待重练', chosen: '已选'})[state] || '未答'}" ${session.index === i ? 'aria-current="step"' : ''}>${i + 1}</button>`;
+        const state = !answered(pick) ? '' : quiz() ? (pick === unknown ? 'unsure' : 'chosen') : correct(byId.get(session.ids[i]), pick) ? 'good' : 'bad';
+        return `<button class="${state}" data-go="${i}" aria-label="第 ${i + 1} 题，${({good: '正确', bad: '待重练', chosen: '已选', unsure: '不会'})[state] || '未答'}" ${session.index === i ? 'aria-current="step"' : ''}>${i + 1}</button>`;
       }).join('')}</div>`;
   }
   function choices(q, pick) {
@@ -238,7 +269,8 @@ function mount(root, bank) {
       const state = graded ? correct(q, i) ? 'good' : chosen ? 'bad' : '' : chosen ? 'chosen' : '';
       return `<button class="option ${state}" aria-pressed="${chosen}" data-option="${i}" ${graded ? 'disabled' : ''}>${q.type === types[1] ? icon(i ? 'cross' : 'check', 23) : `<b>${letter(i)}</b>`}<span>${text(opt)}</span>
         ${state && graded ? `<small>${chosen ? '已选' : '正确'}</small>` : ''}</button>`;
-    }).join('')}</div>`;
+    }).join('')}</div>
+      ${!graded || pick === unknown ? `<button class="unsure-button ${pick === unknown ? 'unsure' : ''}" data-option="${unknown}" aria-pressed="${pick === unknown}" ${graded ? 'disabled' : ''}>${icon('retry', 16)}不会${session.mode === 'round' ? '，下轮再练' : ''}</button>` : ''}`;
   }
   function flashcard(q) {
     return `<div class="flash"><p>先尝试复述要点，再对照标准答案自评。</p>
@@ -249,6 +281,7 @@ function mount(root, bank) {
     if (!answered(pick)) return `<div class="feedback">${answer(q)}<div class="row rates"><button data-option="0">${icon('retry')}还没记住</button><button class="primary" data-option="1">${icon('check')}已记住</button></div></div>`;
     const ok = correct(q, pick);
     let label = ok ? '回答正确' : '回答错误 · 已加入错题本';
+    if (pick === unknown) label = '标记不会 · 已加入错题本';
     if (short(q)) {
       const days = Math.ceil((record(q).due - Date.now()) / day);
       label = ok ? `已记住 · ${days > 0 ? `${days} 天后复习` : '已到复习时间'}` : '还没记住 · 已加入错题本';
@@ -264,7 +297,7 @@ function mount(root, bank) {
     const next = !last ? '下一题' : done() < total ? '补答未做题' : quiz() ? '交卷' : '查看结果';
     const show = !quiz() && (answered(pick) || revealed);
     return `<div class="study-layout"><div class="task">
-      <div class="row counter"><b>${index + 1} <small>/ ${total}</small></b>${progress(done(), total)}<span>${quiz() ? '交卷后看答案' : session.graded ? '测验回顾' : '即时反馈'}</span></div>
+      <div class="row counter"><b>${index + 1} <small>/ ${total}</small></b>${progress(done(), total)}<span>${quiz() ? (session.mode === 'round' ? '选后自动下一题' : '交卷后看答案') : session.graded ? '测验回顾' : '即时反馈'}</span></div>
       <article class="panel sheet"><div class="row">${metadata(q)}${favorite(q)}</div><h1 class="question" tabindex="-1">${text(q.stem)}</h1>
         ${!short(q) ? choices(q, pick) : !show ? flashcard(q) : ''}
         <div aria-live="polite">${show ? feedback(q, pick) : ''}</div>
@@ -272,14 +305,39 @@ function mount(root, bank) {
       <div class="row stepper"><button data-go="${index - 1}" ${index ? '' : 'disabled'}>${icon('left', 17)}上一题</button>
       ${done() === total && !last ? `<button class="quiet" data-act="finish">${quiz() ? '交卷' : '查看结果'}</button>` : ''}
       <button class="primary" data-act="next" ${last && done() === total - 1 && !answered(pick) ? 'disabled' : ''}>${next}${icon('right', 17)}</button></div>
-      <small class="shortcuts">${short(q) ? '空格 显示答案　1 / 2 自评' : '数字键或 A–D 选择'}　　← → 切换题目　　F 收藏</small>
+      <small class="shortcuts">${short(q) ? '空格 显示答案　1 / 2 自评' : '数字键或 A–D 选择　0 不会'}　　← → 切换题目　　F 收藏</small>
       </div><aside class="panel">${grid()}</aside></div>`;
   }
   function missed() {
     return session.ids.filter((id, i) => !correct(byId.get(id), session.picks[i]));
   }
+  function roundResults(wrong) {
+    const {ids, picks, round} = session;
+    const unsure = count(picks, pick => pick === unknown);
+    const carry = wrong.length;
+    const nextButton = `<button class="primary" data-act="next-round">下一轮 ${roundSize} 题${icon('arrow', 17)}</button>`;
+    return `<section class="round-review">
+      <div class="panel recap"><div class="row recap-head"><h1>第 ${round} 轮答案</h1><strong>${ids.length - carry} / ${ids.length} 正确</strong></div>
+        <p>${carry ? `答错 ${carry - unsure} 题，不会 ${unsure} 题。下轮先练这 ${carry} 题${carry < roundSize ? `，再补 ${roundSize - carry} 题` : ''}。` : '全部答对！下一轮继续练习其他题目。'}</p>
+        <div class="row actions">${nextButton}<button data-go="0">逐题回顾</button></div>
+      </div>
+      ${ids.map((id, i) => {
+        const q = byId.get(id), pick = picks[i], ok = correct(q, pick);
+        const choice = ok || pick === unknown ? '' : q.type === types[0] ? `${letter(pick)}. ${q.options[pick]}` : q.options[pick];
+        return `<article class="panel review-item ${ok ? 'good' : pick === unknown ? 'unsure' : 'bad'}">
+          <div class="row">${metadata(q)}${favorite(q)}</div>
+          <button class="review-stem" data-go="${i}">${i + 1}. ${text(q.stem)}${icon('right', 17)}</button>
+          <div class="verdict">${icon(ok ? 'check' : pick === unknown ? 'retry' : 'cross', 17)}${ok ? '答对' : pick === unknown ? '不会' : `答错 · 你选了 ${text(choice)}`}</div>
+          <div class="standard"><b>标准答案</b><span>${text(standard(q))}</span></div>
+          ${!ok ? tip(q) : ''}
+        </article>`;
+      }).join('')}
+      <div class="row actions">${nextButton}<button data-act="back">返回复习台</button></div>
+    </section>`;
+  }
   function results() {
     const wrong = missed();
+    if (session.mode === 'round') return roundResults(wrong);
     const total = session.ids.length;
     return `<section class="panel summary"><span class="tile">${icon(wrong.length ? 'quiz' : 'single', 33)}</span><h1>${session.graded ? '测验' : '练习'}完成</h1>
       <p>答对 ${total - wrong.length} / ${total} 题${wrong.length ? `，还有 ${wrong.length} 题待重练` : '，全部正确'}</p>
@@ -320,23 +378,42 @@ function mount(root, bank) {
     revealed = hint = false;
     render();
   }
-  function start(mode, index) {
-    let list;
-    switch (mode) {
-      case 'quiz': list = shuffle(all.filter(q => !short(q))).slice(0, 20); break;
-      case 'sprint': list = sprint(); break;
-      case 'type':
-        list = byType[index];
-        if (list === byType[2]) list = list.slice().sort((a, b) => priority(a) - priority(b));
-        break;
-      case 'topics': list = groups[index][1]; break;
-      case 'retry': list = missed().map(id => byId.get(id)); break;
-      default: list = matches;
+  function beginSession(mode, list, scope, round) {
+    session = {mode, scope, round, ids: list.map(q => q.id), index: 0, picks: Array(list.length).fill(null)};
+    save();
+    enter('study');
+  }
+  function startRound(scope) {
+    const continuing = session?.mode === 'round' && session.graded && session.scope === scope;
+    const repeat = continuing ? missed().map(id => byId.get(id)).sort(practiceOrder) : [];
+    if (repeat.length < roundSize) {
+      // Never pad a round with a question just answered correctly, or duplicate a retry.
+      const last = continuing ? new Set(session.ids) : null;
+      const rest = pool(scope).filter(q => !last?.has(q.id));
+      repeat.push(...draw(rest, roundSize - repeat.length));
     }
+    beginSession('round', repeat, scope, continuing ? session.round + 1 : 1);
+  }
+  function examDialog() {
+    dialog(`<div class="row grid-title"><h2>全题测验</h2><button data-act="dismiss" aria-label="关闭">${icon('cross')}</button></div>
+      <p>一次答完，交卷后统一评分。中途退出可以继续，标记“不会”也算已答。</p>
+      ${['0', '1', undefined].map(scope => `<button class="exam-choice" data-start="exam" ${scope === undefined ? '' : `data-i="${scope}"`}>
+        ${scope === undefined ? '全部客观题' : types[scope]}<span>${pool(scope).length} 题</span>${icon('right', 17)}</button>`).join('')}`, 'exam-dialog');
+  }
+  function start(mode, index) {
     function begin() {
-      session = {mode, ids: list.map(q => q.id), index: 0, picks: Array(list.length).fill(null)};
-      save();
-      enter('study');
+      if (mode === 'round') return startRound(index);
+      if (mode === 'sprint') return beginSession(mode, draw(all.slice(), 10));
+      if (mode === 'quiz') return beginSession(mode, draw(objectives.slice(), 20));
+      let list;
+      switch (mode) {
+        case 'exam': list = pool(index); break;
+        case 'type': list = byType[index]; break;
+        case 'topics': list = groups[index][1]; break;
+        case 'retry': list = missed().map(id => byId.get(id)); break;
+        default: list = matches;
+      }
+      beginSession(mode, list.slice().sort(practiceOrder), index);
     }
     if (session && !complete() && (done() || session.index)) {
       const box = dialog(`<h2>还有未完成的${text(sessionName())}</h2><p>开始新练习会替换上次进度。已计分的记录和收藏会保留，未交卷的选择不会保留。</p><div class="row actions"><button data-act="dismiss">取消</button><button class="primary" data-confirm>开始新练习</button></div>`, 'confirm');
@@ -379,6 +456,11 @@ function mount(root, bank) {
     if (short(q) ? !revealed || pick > 1 : pick >= q.options.length) return;
     session.picks[session.index] = pick;
     if (!quiz()) score(q, pick);
+    if (session.mode === 'round') {
+      if (session.picks.every(answered)) finish();
+      else next();
+      return;
+    }
     save();
     render(false);
     if (quiz()) root.querySelector(`[data-option="${pick}"]`).focus({preventScroll: true});
@@ -416,11 +498,15 @@ function mount(root, bank) {
     } else if (data.page !== undefined) {
       page = Number(data.page);
       render();
-    } else if (data.start) start(data.start, data.i);
-    else if (data.star !== undefined) toggleStar(button);
+    } else if (data.start) {
+      button.closest('dialog')?.close();
+      start(data.start, data.i);
+    } else if (data.star !== undefined) toggleStar(button);
     else if (data.go !== undefined) jump(Number(data.go));
     else if (data.option !== undefined) choose(Number(data.option));
     else switch (data.act) {
+      case 'exam': examDialog(); break;
+      case 'next-round': startRound(session.scope); break;
       case 'reset': filters = {}; page = 0; render(); break;
       case 'resume': enter(complete() ? 'results' : 'study'); break;
       case 'back': history.back(); break;
@@ -463,6 +549,7 @@ function mount(root, bank) {
         root.querySelector('[data-act="next"]').focus();
       } else next();
     }
+    else if (key === '0' && !short(current())) choose(unknown);
     else if (/^[a-d1-4]$/.test(key)) choose('abcd'.includes(key) ? 'abcd'.indexOf(key) : Number(key) - 1);
     else if (key === 'f') toggleStar(root.querySelector('.favorite'));
     else if (key === ' ' && !event.target.closest('button') && short(current()) && !revealed && !answered(session.picks[session.index])) reveal();
