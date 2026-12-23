@@ -88,7 +88,7 @@ button, input, select, textarea { font: inherit; }
 #app .hero h1 { font-size: 40px; margin: 5px 0 3px; line-height: 1.33; }
 #app .hero p { color: #e7f0ff; font-size: 15px; }
 #app .actions { gap: 12px; }
-#app .hero .actions { margin-top: 24px; }
+#app .hero .actions { margin-top: 24px; flex-wrap: wrap; }
 #app .hero button { color: #1749cf; border-color: white; }
 #app .hero button + button { background: #1743ae3b; border-color: #c9dcff94; color: white; }
 #app .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 13px 0; margin-top: 16px; }
@@ -152,6 +152,7 @@ button, input, select, textarea { font: inherit; }
 #app .favorite[aria-pressed=true] svg { fill: #ffc953; }
 #app .entry .question { font-size: 17px; margin: 11px 0 14px; font-weight: 600; }
 #app ol { padding-left: 25px; color: #314760; line-height: 1.8; }
+#app .judgment-options { color: #314760; margin: 5px 0 10px; }
 #app li { white-space: pre-wrap; }
 #app summary { list-style: none; display: inline-flex; align-items: center; font-weight: 550; gap: 3px; color: var(--blue); min-height: 34px; font-size: 14px; }
 #app summary::-webkit-details-marker { display: none; }
