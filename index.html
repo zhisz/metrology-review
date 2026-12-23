@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#245ae8">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>互换性与测量技术 · 考前复习</title>
+  <link rel="icon" href="./gauge.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./gate.css">
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./gate.js"></script>
+</head>
+<body>
+  <main id="gate">
+    <div class="entrance">
+      <section class="blueprint" aria-labelledby="course">
+        <div class="course-mark"><img src="./gauge.svg" width="32" height="32" alt="">考前复习室</div>
+        <h1 id="course">互换性与测量技术</h1>
+        <p class="inventory">110 道单选<span></span>110 道判断<span></span>3 道简答</p>
+        <svg class="shaft" viewBox="0 0 470 280" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+          <defs>
+            <ellipse id="rim" rx="51" ry="87"/>
+            <ellipse id="bore" rx="20" ry="34"/>
+            <path id="bolt" d="M-5 0a5 8.5 0 1 0 10 0a5 8.5 0 1 0-10 0Z"/>
+            <pattern id="grip" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><path d="M0 0V4" opacity=".55"/></pattern>
+          </defs>
+          <g transform="translate(10 -6) rotate(-15 220 151)">
+            <g opacity=".65" stroke-width="1" stroke-dasharray="22 5 4 5"><path d="M0 151H445M133 34V265M333 67V233"/></g>
+            <g transform="translate(133 151)">
+              <path d="M0-87H29A51 87 0 0 1 64-63M64 63A51 87 0 0 1 29 87H0"/>
+              <path d="M62-63H127M62 63H127M142-49H190M142 49H190M190-49L200-43M190 49L200 43"/>
+              <path d="M62-63a37 63 0 0 1 0 126M127-63a37 63 0 0 1 0 126M133-57a33 57 0 0 1 0 114M190-49a29 49 0 0 1 0 98M200-43a25 43 0 0 1 0 86M127-63l6 6M127 63l6-6"/>
+              <path d="M141-49a29 49 0 0 1 0 98" opacity=".65"/>
+              <path d="M69-55h58M81-42h52M89-25h51M89 25h51M81 42h52M69 55h58M169-37h32M174-29h32M169 37h32" opacity=".24"/>
+              <use href="#rim"/><use href="#rim" transform="scale(.94)" opacity=".65"/>
+              <use href="#bore"/><path d="M8-31A20 34 0 0 0 8 31"/>
+              <g fill="url(#grip)"><use href="#bolt" y="-62"/><use href="#bolt" y="62"/><use href="#bolt" x="32" y="-31"/><use href="#bolt" x="32" y="31"/><use href="#bolt" x="-32" y="-31"/><use href="#bolt" x="-32" y="31"/></g>
+              <path d="M-37 0a37 62 0 1 1 74 0a37 62 0 1 1-74 0" stroke-dasharray="9 4 2 4" opacity=".5" stroke-width="1"/>
+            </g>
+            <g opacity=".84" stroke-width="1">
+              <path d="M134 60H28M134 242H28M37 60V242M330 102h77M330 200h77M397 102v98M163 240v23M260 220v43M163 254h97"/>
+              <path fill="currentColor" d="M37 60l-2 11h4ZM37 242l-2-11h4ZM397 102l-2 11h4ZM397 200l-2-11h4ZM163 254l11 2v-4ZM260 254l-11 2v4Z"/>
+              <g fill="currentColor" stroke="none" text-anchor="middle" font-family="monospace" font-size="13"><text transform="translate(30 151) rotate(-90)">Ø80</text><text transform="translate(389 151) rotate(-90)">Ø40 h7</text><text x="212" y="249">45</text></g>
+            </g>
+          </g>
+        </svg>
+      </section>
+      <section class="access" aria-labelledby="unlock-title">
+        <div class="key-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg></div>
+        <h2 id="unlock-title">解锁复习题库</h2>
+        <p>输入分享口令，按题型练习或按知识点复习。</p>
+        <form id="unlock">
+          <label for="code">分享口令</label>
+          <div class="code-box">
+            <input id="code" type="password" placeholder="可直接粘贴，不区分大小写" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80" required aria-describedby="message">
+            <button id="reveal" type="button" aria-label="显示口令" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="m3 3 18 18"/></svg></button>
+          </div>
+          <p id="message" role="status" aria-live="polite"></p>
+          <button class="enter" type="submit"><span>进入复习</span><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+        </form>
+        <small>仅在此标签页解锁，学习进度保存在本机。</small>
+        <noscript>本题库需启用 JavaScript 才能在本机解锁。</noscript>
+      </section>
+    </div>
+  </main>
+  <div id="app" hidden></div>
+</body>
+</html>
