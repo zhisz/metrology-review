@@ -57,7 +57,7 @@ const typeLabel = type => ({'简答题': '简答背记', '论述题': '论述背
 const standard = q => {
   if (q.type === types[0]) return `${q.answer}. ${q.options['ABCDEFGHIJKLMNOPQRSTUVWXYZ'.indexOf(q.answer)]}`;
   if (multi(q)) return `${q.answer}. ${q.answer.split('').map(answer => `${answer}. ${q.options['ABCDEFGHIJKLMNOPQRSTUVWXYZ'.indexOf(answer)]}`).join('；')}`;
-  return q.answer;
+  return q.answer || (q.answerImages?.length ? '见下方标准答案图' : '暂无文字答案');
 };
 const correct = (q, pick) => {
   if (short(q)) return pick === 1;
@@ -290,7 +290,8 @@ function mount(root, bank) {
   }
   const metadata = q => `<div class="meta row"><strong>${q.type} ${q.n}</strong><span>${text(q.topic)}${q.point ? ` · ${text(q.point)}` : ''}</span>${historyBadges(q)}</div>`;
   const tip = q => q.tip ? `<div class="tip">${icon('bulb', 17)}<span><b>记忆提示</b>　${text(q.tip)}</span></div>` : '';
-  const answer = q => `<div class="standard"><b>标准答案</b><span>${text(standard(q))}</span></div>${tip(q)}`;
+  const media = (items, label) => items?.length ? `<div class="${label}">${items.map((src, i) => `<img loading="lazy" src="${text(src)}" alt="${label === 'answer-media' ? '标准答案图' : '题图'} ${i + 1}">`).join('')}</div>` : '';
+  const answer = q => `<div class="standard"><b>标准答案</b><span>${text(standard(q))}</span></div>${media(q.answerImages, 'answer-media')}${tip(q)}`;
   function select(name, label, values) {
     return `<select aria-label="${label}" name="${name}"><option value="">${label}</option>${values.map((value, i) => `<option value="${i}" ${filters[name] === String(i) ? 'selected' : ''}>${text(value)}</option>`).join('')}</select>`;
   }
@@ -319,7 +320,7 @@ function mount(root, bank) {
     return `<div class="row result-head"><span role="status">共 ${matches.length} 题</span>${filtered ? '<button class="quiet" data-act="reset">清空筛选</button>' : ''}
       ${matches.length ? `<button class="primary" data-start="${tab}">${tab === 'wrong' ? '重练错题' : '练习这些题'}${icon('arrow', 17)}</button>` : ''}</div>
       ${matches.length ? matches.slice(page * pageSize, (page + 1) * pageSize).map(q => `<article class="panel entry">
-        <div class="row">${metadata(q)}${favorite(q)}</div><p class="question">${text(q.stem)}</p>
+        <div class="row">${metadata(q)}${favorite(q)}</div><p class="question">${text(q.stem)}</p>${media(q.stemImages, 'stem-media')}
         ${q.options.length ? q.type === types[2]
           ? `<p class="judgment-options">${q.options.map(opt => text(opt)).join('　/　')}</p>`
           : `<ol type="A">${q.options.map(opt => `<li>${text(opt)}</li>`).join('')}</ol>` : ''}
@@ -379,7 +380,7 @@ function mount(root, bank) {
     const show = !quiz() && (evaluated(q, index) || revealed);
     return `<div class="study-layout"><div class="task">
       <div class="row counter"><b>${index + 1} <small>/ ${total}</small></b>${progress(done(), total)}<span>${quiz() ? (session.mode === 'round' ? '选后自动下一题' : '交卷后看答案') : session.graded ? '测验回顾' : '即时反馈'}</span></div>
-      <article class="panel sheet"><div class="row">${metadata(q)}${favorite(q)}</div><h1 class="question" tabindex="-1">${text(q.stem)}</h1>
+      <article class="panel sheet"><div class="row">${metadata(q)}${favorite(q)}</div><h1 class="question" tabindex="-1">${text(q.stem)}</h1>${media(q.stemImages, 'stem-media')}
         ${!short(q) ? choices(q, pick) : !show ? flashcard(q) : ''}
         <div aria-live="polite">${show ? feedback(q, pick) : ''}</div>
       </article>
@@ -410,7 +411,7 @@ function mount(root, bank) {
           <button class="review-stem" data-go="${i}">${i + 1}. ${text(q.stem)}${icon('right', 17)}</button>
           <div class="verdict">${icon(ok ? 'check' : pick === unknown ? 'retry' : 'cross', 17)}${ok ? '答对' : pick === unknown ? '不会' : `答错 · 你选了 ${text(choice)}`}</div>
           <div class="standard"><b>标准答案</b><span>${text(standard(q))}</span></div>
-          ${!ok ? tip(q) : ''}
+          ${media(q.answerImages, 'answer-media')}${!ok ? tip(q) : ''}
         </article>`;
       }).join('')}
       <div class="row actions">${nextButton}<button data-act="back">返回复习台</button></div>
