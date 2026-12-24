@@ -1,5 +1,5 @@
 const prefix = 'metrology-review-shell-';
-const version = prefix + '17';
+const version = prefix + '18';
 const files = ['./', './index.html', './gauge.svg', './app.js?v=11', './app.css?v=11', './bank.json'];
 const urls = new Set(files.map(file => new URL(file, self.registration.scope).href));
 
