@@ -1366,14 +1366,14 @@
       "type": "单选题",
       "stem": "若螺纹导程为L,线数为n,螺距为P,则有关系式（　）",
       "options": [
-        "N=nP",
-        "n=Lp",
+        "L=P/n",
+        "n=LP",
         "P=L/n",
         "L=n/P"
       ],
-      "answer": "A",
+      "answer": "C",
       "topic": "螺纹联接",
-      "tip": "题库判为正确的选项写作 N=nP，疑为字母笔误。按题干符号，导程 L＝nP，等价于 P＝L/n。",
+      "tip": "n线螺纹的导程 L 等于 n 个螺距 P，即 L=nP，等价于 P=L/n，本题选 C。",
       "keywords": [],
       "point": "导程、线数与螺距"
     },
