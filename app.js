@@ -69,6 +69,7 @@ const optionCorrect = (q, index) => multi(q) ? answerSet(q).includes(letter(inde
 const answered = pick => pick !== null;
 const unknown = -1;
 const roundSize = 10;
+const reinforcementSlots = 3;
 const scopeLabel = scope => scope === undefined ? '混合' : (types[scope] || '混合').replace('题', '');
 const count = (list, test) => list.reduce((n, item) => n + Number(test(item)), 0);
 const progress = (n, total) => `<progress aria-label="完成进度" value="${n}" max="${total || 1}"></progress>`;
@@ -168,6 +169,12 @@ function mount(root, bank) {
   const due = q => record(q)?.due <= Date.now();
   const studied = q => stats.has(q.id);
   const unsureCount = q => record(q)?.unsure ?? 0;
+  const reinforcementWeight = q => {
+    const item = record(q);
+    if (!item) return 0;
+    const savedWeight = Number(item.reinforce) || 0;
+    return savedWeight || (item.streak === 0 ? Math.max(1, item.tries - item.hits) : 0);
+  };
   const evaluated = (q, index) => session?.graded || session?.marked?.[index] || (!multi(q) && answered(session?.picks?.[index]));
   // Existing records already include every scored attempt, including past mistakes.
   function mistakes(q) {
@@ -190,14 +197,17 @@ function mount(root, bank) {
   }
   function score(q, pick) {
     const item = record(q) ?? {tries: 0, hits: 0, streak: 0};
+    const previousWeight = Number(item.reinforce) || (item.streak === 0 ? Math.max(0, item.tries - item.hits) : 0);
     item.tries++;
     if (correct(q, pick)) {
       item.hits++;
       item.streak++;
+      delete item.reinforce;
       if (short(q)) item.due = Date.now() + day * intervals[Math.min(item.streak, intervals.length) - 1];
     } else {
       if (pick === unknown) item.unsure = unsureCount(q) + 1;
       item.streak = 0;
+      item.reinforce = Math.min(8, Math.max(1, previousWeight + 1));
       delete item.due;
     }
     stats.set(q.id, item);
@@ -215,6 +225,25 @@ function mount(root, bank) {
   }
   function draw(list, size) {
     return shuffle(list).sort(practiceOrder).slice(0, size);
+  }
+  function weightedTake(list, size) {
+    const available = list.slice();
+    const picked = [];
+    while (picked.length < size && available.length) {
+      const total = available.reduce((sum, q) => sum + reinforcementWeight(q), 0);
+      if (!total) break;
+      let target = Math.random() * total;
+      let index = available.length - 1;
+      for (let i = 0; i < available.length; i++) {
+        target -= reinforcementWeight(available[i]);
+        if (target < 0) {
+          index = i;
+          break;
+        }
+      }
+      picked.push(available.splice(index, 1)[0]);
+    }
+    return picked;
   }
 
   let tab = 'home', view = 'browse';
@@ -252,8 +281,8 @@ function mount(root, bank) {
     const dueCount = count(all, q => short(q) && due(q));
     return `${resume()}<div class="overview">
       <section class="hero">${drawing}
-        <div class="kicker row">${icon('bolt', 17)}错题优先 · 选项随机</div>
-        <h1>${roundSize} 题一轮</h1><p>答完统一看答案，错题和不会的题带入下一轮</p>
+        <div class="kicker row">${icon('bolt', 17)}错题强化 · 频率加权</div>
+        <h1>${roundSize} 题一轮</h1><p>错题和不会的题按错误频率随机插入后续轮次，答对一次就移出强化池</p>
         <div class="row actions"><button data-start="round">混合练${icon('arrow', 17)}</button>
         ${objectiveTypes.map(type => {
           const index = types.indexOf(type);
@@ -296,7 +325,7 @@ function mount(root, bank) {
     return `<select aria-label="${label}" name="${name}"><option value="">${label}</option>${values.map((value, i) => `<option value="${i}" ${filters[name] === String(i) ? 'selected' : ''}>${text(value)}</option>`).join('')}</select>`;
   }
   function library() {
-    return `<div class="library-head"><h1>${tabs[tab]}</h1><p>${{book: '展开查看答案不计入练习进度。', wrong: '先练当前错题，错得越多越靠前。答对后移出待重练，历史次数保留。', star: '标星的题目集中在这里，方便考前复习。'}[tab]}</p></div>
+    return `<div class="library-head"><h1>${tabs[tab]}</h1><p>${{book: '展开查看答案不计入练习进度。', wrong: '先练当前错题，错误和不会的频率越高越靠前；答对一次就移出强化池。', star: '标星的题目集中在这里，方便考前复习。'}[tab]}</p></div>
       <section class="panel filters"><label class="search row">${icon('search', 20)}<input type="search" autocomplete="off" aria-label="搜索题库" placeholder="搜索题干、选项、知识点或答案" value="${text(filters.query || '')}"></label>
       <div class="row selectors">${select('type', '全部题型', types)}${select('topic', '全部专题', groups.map(g => g[0]))}
       ${tab === 'book' ? select('state', '全部状态', ['未练', '已练', '待重练', '到期复习']) : ''}
@@ -352,7 +381,7 @@ function mount(root, bank) {
       return `<button class="option ${state}" aria-pressed="${chosen}" data-option="${i}" ${graded ? 'disabled' : ''}>${q.type === types[2] ? icon(i ? 'cross' : 'check', 23) : `<b>${letter(i)}</b>`}<span>${text(opt)}</span>
         ${state && graded ? `<small>${chosen ? '已选' : '正确'}</small>` : ''}</button>`;
     }).join('')}</div>
-      ${!graded || pick === unknown ? `<button class="unsure-button ${pick === unknown ? 'unsure' : ''}" data-option="${unknown}" aria-pressed="${pick === unknown}" ${graded ? 'disabled' : ''}>${icon('retry', 16)}不会${session.mode === 'round' ? '，下轮再练' : ''}</button>` : ''}`;
+      ${!graded || pick === unknown ? `<button class="unsure-button ${pick === unknown ? 'unsure' : ''}" data-option="${unknown}" aria-pressed="${pick === unknown}" ${graded ? 'disabled' : ''}>${icon('retry', 16)}不会${session.mode === 'round' ? '，加入强化池' : ''}</button>` : ''}`;
   }
   function flashcard(q) {
     return `<div class="flash"><p>先尝试复述要点，再对照标准答案自评。</p>
@@ -400,7 +429,7 @@ function mount(root, bank) {
     const nextButton = `<button class="primary" data-act="next-round">下一轮 ${roundSize} 题${icon('arrow', 17)}</button>`;
     return `<section class="round-review">
       <div class="panel recap"><div class="row recap-head"><h1>第 ${round} 轮答案</h1><strong>${ids.length - carry} / ${ids.length} 正确</strong></div>
-        <p>${carry ? `答错 ${carry - unsure} 题，不会 ${unsure} 题。下轮先练这 ${carry} 题${carry < roundSize ? `，再补 ${roundSize - carry} 题` : ''}。` : '全部答对！下一轮继续练习其他题目。'}</p>
+        <p>${carry ? `答错 ${carry - unsure} 题，不会 ${unsure} 题。已加入强化池，按错误频率随机插入后续轮次；答对一次就移出强化池${carry < roundSize ? `，本轮再补 ${roundSize - carry} 题` : ''}。` : '全部答对！本轮没有新增强化题，下一轮继续练习其他题目。'}</p>
         <div class="row actions">${nextButton}<button data-go="0">逐题回顾</button></div>
       </div>
       ${ids.map((id, i) => {
@@ -472,14 +501,15 @@ function mount(root, bank) {
   }
   function startRound(scope) {
     const continuing = session?.mode === 'round' && session.graded && session.scope === scope;
-    const repeat = continuing ? missed().map(id => byId.get(id)).sort(practiceOrder) : [];
-    if (repeat.length < roundSize) {
-      // Never pad a round with a question just answered correctly, or duplicate a retry.
-      const last = continuing ? new Set(session.ids) : null;
-      const rest = pool(scope).filter(q => !last?.has(q.id));
-      repeat.push(...draw(rest, roundSize - repeat.length));
-    }
-    beginSession('round', repeat, scope, continuing ? session.round + 1 : 1);
+    const previous = continuing ? new Set(session.ids) : new Set();
+    const reinforced = weightedTake(
+      pool(scope).filter(q => reinforcementWeight(q) > 0),
+      Math.min(reinforcementSlots, roundSize)
+    );
+    const selected = new Set(reinforced.map(q => q.id));
+    const rest = pool(scope).filter(q => !previous.has(q.id) && !selected.has(q.id));
+    const list = reinforced.concat(draw(rest, roundSize - reinforced.length));
+    beginSession('round', list, scope, continuing ? session.round + 1 : 1);
   }
   function examDialog() {
     const scopes = [undefined, ...objectiveTypes.map(type => types.indexOf(type)).filter(index => byType[index].length)];
